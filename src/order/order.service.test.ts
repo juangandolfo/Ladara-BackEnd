@@ -243,8 +243,8 @@ test('active cart refreshes shipping while completion keeps the cart snapshot', 
     find: async () => [order],
     findOne: async () => savedOrder,
     save: async (entity: any) => {
-      savedOrder = entity;
-      return entity;
+      Object.assign(savedOrder, entity);
+      return savedOrder;
     },
     create: (value: any) => value,
   } as any;
@@ -306,6 +306,131 @@ test('admin dashboard summary counts carts, placed orders, and recently complete
   assert.ok(to instanceof Date);
   assert.ok(from instanceof Date);
   assert.equal(to.getTime() - from.getTime(), 30 * 24 * 60 * 60 * 1000);
+});
+
+test('adding a new product saves it once and includes it in the cart total', async () => {
+  const user = { id: 'user-1' };
+  const products = [{ id: 4, price: 10 }, { id: 5, price: 20 }];
+  const storedItems: any[] = [{ id: 7, quantity: 2, price: 10, product: products[0] }];
+  let savedTotal = 0;
+  const makeOrder = () => ({
+    id: 9, status: OrderStatus.CART, user, shippingCost: 0,
+    items: storedItems.map(item => ({ ...item })),
+  });
+  const orderRepo: any = {
+    findOne: async () => makeOrder(),
+    find: async () => [makeOrder()],
+    save: async (order: any) => {
+      if (order.items) throw new Error('Saving a stale item collection would detach the new item');
+      savedTotal = order.total;
+      return order;
+    },
+  };
+  const itemRepo: any = {
+    create: (item: any) => item,
+    save: async (item: any) => {
+      item.id = 8;
+      storedItems.push({ id: item.id, quantity: item.quantity, price: item.price, product: item.product });
+      return item;
+    },
+  };
+  const service = new OrderService(
+    orderRepo, itemRepo, { findOneBy: async () => products[1] } as any, {} as any,
+    { listDiscountsByUser: async () => [] } as any,
+  );
+
+  const added = await service.addItemToOrder(9, 5, 3);
+  assert.equal(added?.quantity, 3);
+  assert.equal(savedTotal, 86.4);
+  const [cart] = await service.getCurrentOrder(user.id);
+  assert.deepEqual(cart.items.map(item => [item.product.id, item.quantity]), [[4, 2], [5, 3]]);
+  assert.equal(cart.total, 86.4);
+});
+
+test('quantity changes survive reloading the cart and recalculate totals without cascading stale items', async () => {
+  let storedQuantity = 2;
+  const product = { id: 4 };
+  const user = { id: 'user-1' };
+  const makeOrder = () => ({
+    id: 9,
+    status: OrderStatus.CART,
+    user,
+    shippingCost: 0,
+    items: [{ id: 7, quantity: storedQuantity, price: 10, product }],
+  });
+  const itemRepo: any = {
+    findOne: async () => ({
+      id: 7, quantity: storedQuantity, price: 10, product, order: makeOrder(),
+    }),
+    save: async (item: any) => { storedQuantity = item.quantity; return item; },
+  };
+  const orderRepo: any = {
+    find: async () => [makeOrder()],
+    save: async (order: any) => {
+      if (order.items) storedQuantity = order.items[0].quantity;
+      return order;
+    },
+  };
+  const service = new OrderService(
+    orderRepo, itemRepo, {} as any, {} as any,
+    { listDiscountsByUser: async () => [] } as any,
+  );
+
+  await service.updateItemQuantity(7, 4);
+  let [cart] = await service.getCurrentOrder(user.id);
+  assert.equal(cart.items[0].quantity, 4);
+  assert.equal(cart.total, 43.2);
+
+  await service.updateItemQuantity(7, 2);
+  [cart] = await service.getCurrentOrder(user.id);
+  assert.equal(cart.items[0].quantity, 2);
+  assert.equal(cart.total, 21.6);
+
+  await service.deleteItemFromOrder(7);
+  [cart] = await service.getCurrentOrder(user.id);
+  assert.equal(cart.items[0].quantity, 1);
+  assert.equal(cart.total, 10.8);
+});
+
+test('refreshing a stale cart does not cascade old quantities over a newer update', async () => {
+  let storedQuantity = 1;
+  let releaseDiscount!: () => void;
+  const waiting = new Promise<void>(resolve => { releaseDiscount = resolve; });
+  let discountCalls = 0;
+  const product = { id: 4 };
+  const order = {
+    id: 9, status: OrderStatus.CART, user: { id: 'user-1' }, shippingCost: 0,
+    items: [{ id: 7, quantity: 1, price: 10, product }],
+  };
+  const service = new OrderService(
+    {
+      find: async () => [order],
+      save: async (saved: any) => {
+        if (saved.items) storedQuantity = saved.items[0].quantity;
+        return saved;
+      },
+    } as any,
+    {
+      findOne: async () => ({
+        id: 7, quantity: 1, price: 10, product,
+        order: { ...order, items: order.items.map(item => ({ ...item })) },
+      }),
+      save: async (item: any) => { storedQuantity = item.quantity; return item; },
+    } as any,
+    {} as any, {} as any,
+    { listDiscountsByUser: async () => {
+      if (++discountCalls === 1) await waiting;
+      return [];
+    } } as any,
+  );
+
+  const refresh = service.getCurrentOrder('user-1');
+  await Promise.resolve();
+  await service.updateItemQuantity(7, 3);
+  releaseDiscount();
+  await refresh;
+
+  assert.equal(storedQuantity, 3);
 });
 
 test('setting an item quantity to zero returns the removed item as a successful update', async () => {

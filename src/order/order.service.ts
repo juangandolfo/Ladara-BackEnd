@@ -226,7 +226,7 @@ export class OrderService {
 
         for (const order of orders) {
             order.total = await this.calculateOrderTotal(order);
-            await this.orderRepo.save(order);
+            await this.orderRepo.save({id: order.id, total: order.total, shippingCost: order.shippingCost});
             for (const item of order.items) {
                 const originalPrice = parseFloat(item.price.toString());
                 const discountedPrice = await this.applyDiscountsToPrice(
@@ -350,9 +350,9 @@ export class OrderService {
         });
         await this.itemRepo.save(item);
 
-        order.items = order.items ?? [];
+        order.items = [...(order.items ?? []), item];
         order.total = await this.calculateOrderTotal(order);
-        await this.orderRepo.save(order);
+        await this.orderRepo.save({id: order.id, total: order.total, shippingCost: order.shippingCost});
         return item;
     }
 
@@ -368,15 +368,15 @@ export class OrderService {
             await this.itemRepo.delete(itemId);
             order.items = order.items?.filter(existing => existing.id !== itemId) ?? [];
             order.total = await this.calculateOrderTotal(order);
-            await this.orderRepo.save(order);
+            await this.orderRepo.save({id: order.id, total: order.total, shippingCost: order.shippingCost});
             return item;
         }
 
         item.quantity = quantity;
         await this.itemRepo.save(item);
-        order.items = order.items ?? [];
+        order.items = (order.items ?? []).map(existing => existing.id === item.id ? item : existing);
         order.total = await this.calculateOrderTotal(order);
-        await this.orderRepo.save(order);
+        await this.orderRepo.save({id: order.id, total: order.total, shippingCost: order.shippingCost});
         return item;
     }
 
@@ -393,15 +393,15 @@ export class OrderService {
             await this.itemRepo.delete(itemId);
             item.order.items = item.order.items?.filter(existing => existing.id !== itemId) ?? [];
             item.order.total = await this.calculateOrderTotal(item.order);
-            await this.orderRepo.save(item.order);
+            await this.orderRepo.save({id: item.order.id, total: item.order.total, shippingCost: item.order.shippingCost});
             return true;
         }
 
         item.quantity = newQuantity;
         await this.itemRepo.save(item);
-        item.order.items = item.order.items ?? [];
+        item.order.items = (item.order.items ?? []).map(existing => existing.id === item.id ? item : existing);
         item.order.total = await this.calculateOrderTotal(item.order);
-        await this.orderRepo.save(item.order);
+        await this.orderRepo.save({id: item.order.id, total: item.order.total, shippingCost: item.order.shippingCost});
         return true;
     }
 
