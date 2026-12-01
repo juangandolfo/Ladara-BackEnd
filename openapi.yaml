@@ -255,7 +255,7 @@ paths:
     post:
       tags: [Products]
       summary: Create a product
-      description: Admin only. Category is resolved or created by its name.
+      description: Admin only. Category is resolved or created by its name. Multipart image uploads must be JPEG, PNG, or WebP and no larger than 5 MB.
       security:
         - bearerAuth: []
       requestBody:
@@ -263,6 +263,8 @@ paths:
         content:
           application/json:
             schema: { $ref: "#/components/schemas/CreateProduct" }
+          multipart/form-data:
+            schema: { $ref: "#/components/schemas/CreateProductMultipart" }
       responses:
         "201":
           description: Product created.
@@ -270,17 +272,41 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ProductDataResponse" }
         "400":
-          description: Request validation failed.
+          description: Request validation or image upload validation failed.
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/ValidationError" }
+              schema: { $ref: "#/components/schemas/ValidationOrMessageError" }
         "403":
           description: Invalid/missing token (plain text) or non-admin user (JSON).
+        "413":
+          description: Uploaded image exceeds the 5 MB size limit.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
         "500":
           description: Product creation failed.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorResponse" }
+  /uploads/products/{filename}:
+    get:
+      tags: [Products]
+      summary: Retrieve a product image
+      description: Publicly serves an uploaded JPEG, PNG, or WebP image.
+      parameters:
+        - in: path
+          name: filename
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Product image.
+          content:
+            image/jpeg: {}
+            image/png: {}
+            image/webp: {}
+        "404":
+          description: Image not found.
   /api/products/deleted:
     get:
       tags: [Products]
@@ -1545,7 +1571,7 @@ components:
         stock: { type: integer }
         category: { type: string }
         categoryId: { type: [integer, "null"] }
-        image: { type: string }
+        image: { type: [string, "null"], description: Public upload URL or null when no image is set. }
         deletedAt: { type: [string, "null"], format: date-time }
         discountedPrice: { type: number }
     CreateProduct:
@@ -1559,6 +1585,17 @@ components:
         description: { type: string }
         code: { type: string }
         image: { type: string }
+    CreateProductMultipart:
+      type: object
+      required: [name, price, stock, category]
+      properties:
+        name: { type: string, minLength: 1 }
+        price: { type: number, minimum: 0 }
+        stock: { type: integer, minimum: 0 }
+        category: { type: string, minLength: 1 }
+        description: { type: string }
+        code: { type: string }
+        image: { type: string, format: binary, description: Optional JPEG, PNG, or WebP file, maximum 5 MB. }
     UpdateProduct:
       type: object
       properties:
@@ -1568,7 +1605,7 @@ components:
         category: { type: string }
         description: { type: string }
         code: { type: string }
-        image: { type: string }
+        image: { type: [string, "null"] }
     ProductFilterResponse:
       allOf:
         - $ref: "#/components/schemas/SuccessEnvelope"
@@ -1600,7 +1637,7 @@ components:
         name: { type: string }
         price: { type: number }
         stock: { type: integer }
-        image: { type: string }
+        image: { type: [string, "null"] }
         category: { type: string }
         description: { type: [string, "null"] }
     BillingInformationInput:
@@ -1649,7 +1686,7 @@ components:
             price: { type: number }
             stock: { type: integer }
             discountedPrice: { type: number }
-            image: { type: string }
+            image: { type: [string, "null"] }
             category: { type: string }
             description: { type: string }
     Order:

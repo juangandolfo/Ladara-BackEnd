@@ -4,6 +4,11 @@ import {ProductFilterDto, CreateProductDto, UpdateProductDto} from "../dtos/prod
 import {AnalyticsEventService} from "../analytics/analytics-event.service";
 import {User} from "../user/user.entity";
 import {success, error} from "../common/api-response";
+import {
+    detectProductImageFormat,
+    removeProductImage,
+    storeProductImage,
+} from './product-image';
 
 export class ProductController {
     private productService: ProductService;
@@ -107,13 +112,27 @@ export class ProductController {
     }
 
     createProduct = async (req: Request, res: Response): Promise<void> => {
+        let storedImage: {publicUrl: string; absolutePath: string} | undefined;
         try {
             const productData = req.body as CreateProductDto;
-            const product = await this.productService.createProduct(productData);
+            let image = productData.image ?? null;
+
+            if (req.file) {
+                const format = detectProductImageFormat(req.file.buffer);
+                if (!format) {
+                    error(res, 'Product image must contain valid JPEG, PNG, or WebP data', 400);
+                    return;
+                }
+                storedImage = await storeProductImage(req.file.buffer, format);
+                image = storedImage.publicUrl;
+            }
+
+            const product = await this.productService.createProduct({...productData, image});
             await this.recordActivity("product.created", "Producto creado", req.entity as User | undefined);
 
             success(res, product, 'Product created successfully', 201);
         } catch (err) {
+            if (storedImage) await removeProductImage(storedImage.absolutePath).catch(() => undefined);
             error(res, 'Error creating product', 500, err instanceof Error ? err.message : 'Unknown error');
         }
     };

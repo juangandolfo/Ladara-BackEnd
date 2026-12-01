@@ -31,8 +31,8 @@ import {Category} from "./category.entity";
         @JoinColumn({name: "categoryId"})
         categoryEntity: Category | null;
 
-        @Column({ length: 255, nullable: false })
-        image: string;
+        @Column({ type: "varchar", length: 255, nullable: true })
+        image: string | null;
 
         @DeleteDateColumn()
         deletedAt?: Date;

@@ -20,9 +20,11 @@ export class ProductFilterDto {
 export class CreateProductDto {
     name: string;
     price: number;
+    category: string;
     description?: string;
     code?: string;
     stock?: number;
+    image?: string | null;
 }
 
 export class UpdateProductDto {

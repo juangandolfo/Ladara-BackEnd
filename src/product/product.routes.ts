@@ -14,6 +14,7 @@ import {AppDataSource as dataSource} from "../data-source";
 import {User} from "../user/user.entity";
 import {AnalyticsEvent} from "../analytics/analytics-event.entity";
 import {AnalyticsEventService} from "../analytics/analytics-event.service";
+import {uploadProductImage} from './product-upload.middleware';
 
 const router = Router();
 const productController = new ProductController(new AnalyticsEventService(dataSource.getRepository(AnalyticsEvent)));
@@ -28,7 +29,7 @@ router.post('/filter', ...filterProductsValidators, handleValidationErrors, prod
 
 router.get('/', adminOnly, productController.getAllProducts);
 router.get('/deleted', adminOnly, productController.getDeletedProducts);
-router.post('/', adminOnly, ...createProductValidators, handleValidationErrors, productController.createProduct);
+router.post('/', adminOnly, uploadProductImage, ...createProductValidators, handleValidationErrors, productController.createProduct);
 router.post('/:id/restore', adminOnly, ...productIdParamValidator, handleValidationErrors, productController.restoreProduct);
 router.put('/:id', adminOnly, ...productIdParamValidator, ...updateProductValidators, handleValidationErrors, productController.updateProduct);
 router.delete('/:id', adminOnly, ...productIdParamValidator, handleValidationErrors, productController.deleteProduct);

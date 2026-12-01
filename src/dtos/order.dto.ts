@@ -44,7 +44,7 @@ export interface OrderItemDto {
     price: number;
     stock: number;
     discountedPrice?: number;
-    image: string;
+    image: string | null;
     category: string;
     description?: string;
   };

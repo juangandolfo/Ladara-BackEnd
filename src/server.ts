@@ -14,6 +14,7 @@ import discountRoutes from "./discount/discount.routes";
 import businessSettingRoutes from "./business-settings/business-setting.routes";
 import billingInformationRoutes from "./billing-information/billing-information.routes";
 import analyticsRoutes from './analytics/analytics.routes';
+import {PRODUCT_IMAGE_DIRECTORY} from './product/product-image';
 
 dotenv.config();
 
@@ -34,6 +35,7 @@ const PORT = process.env.PORT || 3000;
         app.use(express.json());
         app.use(express.urlencoded({extended: true}));
         app.use(passport.initialize());
+        app.use('/uploads/products', express.static(PRODUCT_IMAGE_DIRECTORY));
 
         // CORS middlewares
         app.use((req, res, next) => {

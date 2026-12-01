@@ -21,13 +21,15 @@ Most JSON responses use `{ success, message?, data?, ... }`, but response shapes
 | `GET /categories` | Public | Category list in `data`. |
 | `GET /` | Admin | All products in `data`. |
 | `GET /deleted` | Admin | Deleted products in `data`. |
-| `POST /` | Admin | Create product; returns it in `data`. Requires `name`, `price`, `stock`, `category`; optional `description`, `code`, `image`. Category names are mapped to stable `categoryId` values. |
+| `POST /` | Admin | Create product; returns it in `data`. Accepts the existing JSON body, or `multipart/form-data` with `name`, `price`, `stock`, `category`, optional `description` and `code`, and an optional file field named `image`. Uploaded images must be JPEG, PNG, or WebP and at most 5 MB; they are stored with a generated filename and returned as `/uploads/products/<filename>`. If no image is supplied, `image` is `null`. JSON clients may continue sending the existing optional `image` string. Category names are mapped to stable `categoryId` values. |
 | `PUT /:id` | Admin | Partial update; returns product in `data`, including `categoryId`. |
 | `DELETE /:id` | Admin | Soft-delete product. |
 | `DELETE /:id/permanent` | Admin | Permanently delete product. |
 | `POST /:id/restore` | Admin | Restore deleted product. |
 
 Filter fields: `id`, `name`, `description`, `code`, `price`, `minPrice`, `maxPrice`, `stock`, `minStock`, `maxStock`, `category`, `sortBy`, `sortOrder`, `limit`, `offset`, `includeDeleted`. Sort order is `ASC` or `DESC`. There is no `GET /:id` route.
+
+Uploaded product images are served publicly from `GET /uploads/products/<filename>`. Authentication and admin authorization run before multipart parsing. Invalid image content and unexpected file fields are rejected with `400`; files larger than 5 MB are rejected with `413`.
 
 ## Orders — `/api/orders`
 

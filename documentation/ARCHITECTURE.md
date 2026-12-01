@@ -22,6 +22,8 @@ An order starts as a cart. Checkout associates the user's saved billing address 
 
 TypeORM repositories access MySQL. Schema changes use migrations; automatic synchronization is disabled. Run `npm test` and `npm run build` after changes. Database scripts are listed in `package.json`.
 
+Product image uploads use bounded in-memory multipart parsing after admin authorization, validate the file signature, then write one generated-name image under `uploads/products` before saving its public `/uploads/products/...` URL in MySQL. Database failures remove the newly written file. The directory is local filesystem storage, not database or object storage: deployments must keep it writable and persistent, back it up with the database, and share it across application instances. The Docker image's writable layer is ephemeral when a container is replaced; mount a persistent volume at `/app/uploads/products` (or use durable shared storage) to retain and serve uploads across restarts. Existing JSON product creation remains supported; a missing image is stored as SQL `NULL` after applying the product-image-nullable migration.
+
 ## Analytics
 
 Dashboard date boundaries are interpreted in the configurable IANA business timezone, while database timestamps remain UTC. Orders and items retain billing-country and category snapshots for stable historical reporting. Dashboard activity is best-effort audit data and does not block core business writes. Visitor/source/conversion analytics are intentionally not implemented until a frontend tracking contract exists.
